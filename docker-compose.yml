@@ -1,0 +1,63 @@
+
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: rental_db
+    environment:
+      POSTGRES_DB: rental_platform
+      POSTGRES_USER: rental_user
+      POSTGRES_PASSWORD: rental_pass123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - rental_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rental_user -d rental_platform"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: rental_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/rental_platform
+      SPRING_DATASOURCE_USERNAME: rental_user
+      SPRING_DATASOURCE_PASSWORD: rental_pass123
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: "true"
+    ports:
+      - "8080:8080"
+    networks:
+      - rental_network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: rental_frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+    networks:
+      - rental_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  rental_network:
+    driver: bridge
